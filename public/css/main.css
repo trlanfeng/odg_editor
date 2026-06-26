@@ -27,7 +27,8 @@ body {
     gap: 8px;
 }
 
-.toolbar button {
+.toolbar button,
+.toolbar label.btn {
     padding: 6px 12px;
     background: #0e639c;
     color: #fff;
@@ -37,7 +38,8 @@ body {
     font-size: 13px;
 }
 
-.toolbar button:hover {
+.toolbar button:hover,
+.toolbar label.btn:hover {
     background: #1177bb;
 }
 

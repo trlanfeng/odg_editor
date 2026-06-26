@@ -21,20 +21,32 @@ let currentFileName = null;
 let parsedData = null;
 let odgZipBuffer = null;
 
-app.get('/api/xml/load', (req, res) => {
-    const filePath = req.query.path || defaultFile;
+app.post('/api/xml/upload', upload.single('file'), async (req, res) => {
+    if (!req.file) {
+        return res.status(400).json({ error: 'No file uploaded' });
+    }
 
     try {
-        if (!fs.existsSync(filePath)) {
-            return res.status(404).json({ error: 'File not found' });
+        const zip = await JSZip.loadAsync(req.file.buffer);
+        const contentFile = zip.file('content.xml');
+
+        if (!contentFile) {
+            return res.status(400).json({ error: 'No content.xml found in the ODG file' });
         }
 
-        currentFile = filePath;
-        parsedData = parseXML(filePath);
+        const xmlContent = await contentFile.async('string');
+        const tempPath = path.join(__dirname, '_temp_content.xml');
+        fs.writeFileSync(tempPath, xmlContent, 'utf-8');
+
+        currentFileName = req.file.originalname;
+        parsedData = parseXML(tempPath);
+        odgZipBuffer = req.file.buffer;
+
+        fs.unlinkSync(tempPath);
 
         res.json({
             success: true,
-            file: currentFile,
+            file: currentFileName,
         });
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -311,14 +323,52 @@ app.put('/api/templates', (req, res) => {
     }
 });
 
-app.post('/api/xml/save', (req, res) => {
+app.post('/api/xml/save', async (req, res) => {
     if (!parsedData) {
         return res.status(400).json({ error: 'No file loaded' });
     }
 
     try {
-        const result = saveXML(currentFile, parsedData);
-        res.json(result);
+        const { XMLBuilder } = require('fast-xml-parser');
+        const builder = new XMLBuilder({
+            preserveOrder: true,
+            ignoreAttributes: false,
+            attributeNamePrefix: '@_',
+            attributesGroupName: false,
+            format: true,
+            indentBy: '  ',
+            suppressBooleanAttributes: false,
+            parseAttributeValue: false,
+            trimValues: false,
+            processEntities: false,
+        });
+
+        const xmlContent = builder.build([parsedData.root]);
+        const fullContent = `${parsedData.declaration}\n${xmlContent}`;
+
+        const zip = new JSZip();
+        const originalZip = await JSZip.loadAsync(odgZipBuffer);
+
+        for (const [relativePath, file] of Object.entries(originalZip.files)) {
+            if (relativePath === 'content.xml') {
+                zip.file(relativePath, fullContent);
+            } else if (!file.dir) {
+                const content = await file.async('nodebuffer');
+                zip.file(relativePath, content);
+            }
+        }
+
+        const outputBuffer = await zip.generateAsync({ type: 'nodebuffer' });
+
+        const downloadName = currentFileName || 'output.odg';
+        const finalName = downloadName.endsWith('.odg') ? downloadName : `${downloadName}.odg`;
+
+        res.set({
+            'Content-Type': 'application/vnd.oasis.opendocument.graphics',
+            'Content-Disposition': `attachment; filename="${finalName}"`,
+        });
+
+        res.send(outputBuffer);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -485,14 +535,5 @@ app.get('/api/xml/raw', (req, res) => {
 
 app.listen(PORT, () => {
     console.log(`ODG Editor running at http://localhost:${PORT}`);
-
-    if (fs.existsSync(defaultFile)) {
-        try {
-            parsedData = parseXML(defaultFile);
-            currentFile = defaultFile;
-            console.log(`Loaded default file: ${defaultFile}`);
-        } catch (err) {
-            console.error(`Failed to load default file: ${err.message}`);
-        }
-    }
+    console.log('Upload an ODG file to start editing');
 });

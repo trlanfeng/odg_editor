@@ -1,7 +1,11 @@
 const API = {
-    async loadFile(path) {
-        const url = path ? `/api/xml/load?path=${encodeURIComponent(path)}` : '/api/xml/load';
-        const res = await fetch(url);
+    async uploadFile(file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        const res = await fetch('/api/xml/upload', {
+            method: 'POST',
+            body: formData,
+        });
         return res.json();
     },
 
@@ -63,6 +67,6 @@ const API = {
 
     async saveFile() {
         const res = await fetch('/api/xml/save', { method: 'POST' });
-        return res.json();
+        return res;
     },
 };

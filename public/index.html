@@ -11,8 +11,9 @@
 <body>
     <div class="toolbar">
         <div class="toolbar-left">
-            <button id="btn-load" title="Load XML file">Load</button>
-            <button id="btn-save" title="Save changes">Save</button>
+            <label for="file-upload" class="btn" title="Open ODG file">Open ODG</label>
+            <input type="file" id="file-upload" accept=".odg" style="display: none;">
+            <button id="btn-save" title="Save and download ODG file">Save ODG</button>
             <span class="separator">|</span>
             <button id="btn-templates" title="Edit template variables">Templates</button>
             <button id="btn-toggle-lines" title="Show/hide draw:line elements">Show Lines</button>

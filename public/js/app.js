@@ -16,11 +16,10 @@ const App = {
         );
 
         this.bindEvents();
-        await this.loadDefaultFile();
     },
 
     bindEvents() {
-        document.getElementById('btn-load').addEventListener('click', () => this.showLoadModal());
+        document.getElementById('file-upload').addEventListener('change', (e) => this.uploadFile(e));
         document.getElementById('btn-save').addEventListener('click', () => this.saveFile());
         document.getElementById('btn-templates').addEventListener('click', () => this.toggleTemplates());
         document.getElementById('btn-toggle-lines').addEventListener('click', () => this.toggleLines());
@@ -38,16 +37,26 @@ const App = {
         });
     },
 
-    async loadDefaultFile() {
+    async uploadFile(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
         try {
-            const result = await API.loadFile();
-            if (result.success) {
-                document.getElementById('file-info').textContent = result.file;
-                await this.loadTree();
+            const result = await API.uploadFile(file);
+            if (result.error) {
+                showNotification(result.error, 'error');
+                return;
             }
+
+            document.getElementById('file-info').textContent = result.file;
+            PropertyPanel.hide();
+            await this.loadTree();
+            showNotification('File loaded successfully', 'success');
         } catch (err) {
-            showNotification('Failed to load default file', 'error');
+            showNotification(`Error: ${err.message}`, 'error');
         }
+
+        event.target.value = '';
     },
 
     async loadTree() {
@@ -74,60 +83,33 @@ const App = {
         PropertyPanel.show(path);
     },
 
-    showLoadModal() {
-        const overlay = document.getElementById('modal-overlay');
-        const content = document.getElementById('modal-content');
-
-        document.getElementById('modal-title').textContent = 'Load XML File';
-
-        content.innerHTML = `
-            <input type="text" id="file-path-input" placeholder="Enter path to content.xml file...">
-            <button onclick="App.loadFile()">Load</button>
-        `;
-
-        overlay.style.display = 'flex';
-
-        const input = document.getElementById('file-path-input');
-        input.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') App.loadFile();
-        });
-        input.focus();
-    },
-
-    async loadFile() {
-        const input = document.getElementById('file-path-input');
-        const filePath = input.value.trim();
-
-        if (!filePath) {
-            showNotification('Please enter a file path', 'error');
-            return;
-        }
-
+    async saveFile() {
         try {
-            const result = await API.loadFile(filePath);
-            if (result.error) {
-                showNotification(result.error, 'error');
+            const res = await API.saveFile();
+            if (!res.ok) {
+                const data = await res.json();
+                showNotification(data.error || 'Save failed', 'error');
                 return;
             }
 
-            document.getElementById('file-info').textContent = result.file;
-            this.hideModal();
-            PropertyPanel.hide();
-            await this.loadTree();
-            showNotification('File loaded successfully', 'success');
-        } catch (err) {
-            showNotification(`Error: ${err.message}`, 'error');
-        }
-    },
-
-    async saveFile() {
-        try {
-            const result = await API.saveFile();
-            if (result.error) {
-                showNotification(result.error, 'error');
-            } else {
-                showNotification(`Saved to ${result.path}`, 'success');
+            const blob = await res.blob();
+            const contentDisposition = res.headers.get('Content-Disposition');
+            let filename = 'output.odg';
+            if (contentDisposition) {
+                const match = contentDisposition.match(/filename="?([^"]+)"?/);
+                if (match) filename = match[1];
             }
+
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            showNotification('File downloaded successfully', 'success');
         } catch (err) {
             showNotification(`Error: ${err.message}`, 'error');
         }
