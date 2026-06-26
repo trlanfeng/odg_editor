@@ -335,8 +335,7 @@ app.post('/api/xml/save', async (req, res) => {
             ignoreAttributes: false,
             attributeNamePrefix: '@_',
             attributesGroupName: false,
-            format: true,
-            indentBy: '  ',
+            format: false,
             suppressBooleanAttributes: false,
             parseAttributeValue: false,
             trimValues: false,
@@ -344,7 +343,7 @@ app.post('/api/xml/save', async (req, res) => {
         });
 
         const xmlContent = builder.build([parsedData.root]);
-        const fullContent = `${parsedData.declaration}\n${xmlContent}`;
+        const fullContent = `${parsedData.declaration}${xmlContent}`;
 
         const zip = new JSZip();
         const originalZip = await JSZip.loadAsync(odgZipBuffer);

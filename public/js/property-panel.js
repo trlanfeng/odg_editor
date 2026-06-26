@@ -44,6 +44,10 @@ const PropertyPanel = {
         `;
 
         this.container.innerHTML = html;
+
+        if (data.tag === 'text:p') {
+            this.loadChildrenForMerge();
+        }
     },
 
     renderAttributes(attrs) {
@@ -193,9 +197,10 @@ const PropertyPanel = {
             list.innerHTML = filteredChildren.map((child, idx) => {
                 const childTag = Object.keys(child).find(k => k !== ':@' && !k.startsWith('@_'));
                 const childText = this.getChildText(child);
+                this.selectedChildren.add(idx);
                 return `
                     <div class="merge-child-item">
-                        <input type="checkbox" id="merge-child-${idx}" value="${idx}" 
+                        <input type="checkbox" id="merge-child-${idx}" value="${idx}" checked
                                onchange="PropertyPanel.toggleChildSelection(${idx})">
                         <label for="merge-child-${idx}">
                             <span class="merge-child-tag">${childTag}</span>
