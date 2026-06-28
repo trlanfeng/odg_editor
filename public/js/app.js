@@ -3,6 +3,65 @@ const App = {
     showLines: false,
     searchResults: [],
 
+    buildTreeNode(node, path = '', depth = 0) {
+        const tag = Object.keys(node).find(k => k !== ':@' && !k.startsWith('@_'));
+        if (!tag) return null;
+
+        // Get attributes
+        const attrs = {};
+        if (node[':@']) {
+            for (const [key, value] of Object.entries(node[':@'])) {
+                const cleanKey = key.replace('@_', '');
+                attrs[cleanKey] = value;
+            }
+        }
+
+        // Get children
+        const children = node[tag];
+        const childNodes = [];
+        
+        if (Array.isArray(children)) {
+            const childCounts = {};
+            children.forEach((child) => {
+                if (typeof child === 'string') return;
+                const childTag = Object.keys(child).find(k => k !== ':@' && !k.startsWith('@_'));
+                if (!childTag || childTag === '#text') return;
+
+                const childIndex = childCounts[childTag] || 0;
+                childCounts[childTag] = childIndex + 1;
+
+                const currentPath = path || `${tag}[0]`;
+                const childPath = `${currentPath}/${childTag}[${childIndex}]`;
+                const childNode = this.buildTreeNode(child, childPath, depth + 1);
+                if (childNode) {
+                    childNodes.push(childNode);
+                }
+            });
+        }
+
+        // Summarize attributes
+        const summary = {};
+        const importantKeys = ['draw:style-name', 'text:style-name', 'svg:width', 'svg:height', 'svg:x', 'svg:y', 'xlink:href', 'draw:transform'];
+        for (const [key, value] of Object.entries(attrs)) {
+            if (importantKeys.includes(key)) {
+                summary[key] = value;
+            }
+        }
+        if (Object.keys(summary).length === 0 && Object.keys(attrs).length > 0) {
+            const firstKey = Object.keys(attrs)[0];
+            summary[firstKey] = attrs[firstKey];
+        }
+
+        return {
+            tag,
+            path: path || `${tag}[0]`,
+            attrs: summary,
+            hasChildren: childNodes.length > 0,
+            children: childNodes,
+            depth,
+        };
+    },
+
     async init() {
         TreeView.init(
             document.getElementById('tree-container'),
@@ -76,6 +135,70 @@ const App = {
         } catch (err) {
             showNotification(`Error loading tree: ${err.message}`, 'error');
         }
+    },
+
+    async updateTreeNode(path) {
+        try {
+            const data = await API.getNode(path);
+            if (data.error) {
+                showNotification(data.error, 'error');
+                return false;
+            }
+
+            // Build tree node from API response
+            const nodeData = {
+                [data.tag]: data.children || [],
+                ':@': {}
+            };
+            
+            // Convert attributes back to fast-xml-parser format
+            if (data.attributes) {
+                for (const [key, value] of Object.entries(data.attributes)) {
+                    nodeData[':@'][`@_${key}`] = value;
+                }
+            }
+
+            // Calculate depth from path
+            const depth = path.split('/').filter(Boolean).length - 1;
+            
+            const treeNode = this.buildTreeNode(nodeData, path, depth);
+            if (!treeNode) {
+                return false;
+            }
+
+            // Update the tree data
+            this.updateTreeData(this.treeData, path, treeNode);
+            
+            // Update the tree view
+            const success = TreeView.updateNode(path, treeNode);
+            
+            if (success) {
+                showNotification('Node updated', 'success');
+            }
+            
+            return success;
+        } catch (err) {
+            showNotification(`Error updating node: ${err.message}`, 'error');
+            return false;
+        }
+    },
+
+    updateTreeData(tree, path, newNode) {
+        if (tree.path === path) {
+            // Found the node, update it
+            Object.assign(tree, newNode);
+            return true;
+        }
+        
+        if (tree.children) {
+            for (let i = 0; i < tree.children.length; i++) {
+                if (this.updateTreeData(tree.children[i], path, newNode)) {
+                    return true;
+                }
+            }
+        }
+        
+        return false;
     },
 
     onNodeSelect(path) {

@@ -255,8 +255,13 @@ const PropertyPanel = {
                 showNotification(result.error, 'error');
             } else {
                 showNotification('Children merged successfully', 'success');
-                // Refresh the tree and node
-                await App.loadTree();
+                // Update only the affected node in the tree
+                const success = await App.updateTreeNode(this.currentPath);
+                if (!success) {
+                    // Fallback to full tree reload if node update fails
+                    await App.loadTree();
+                }
+                // Refresh the property panel
                 await this.show(this.currentPath);
             }
         } catch (err) {

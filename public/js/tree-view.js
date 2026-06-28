@@ -175,4 +175,49 @@ const TreeView = {
             el.classList.remove('highlighted');
         });
     },
+
+    updateNode(path, newNodeData) {
+        const existingItem = this.container.querySelector(`[data-path="${path}"]`);
+        if (!existingItem) {
+            // Node not found, fallback to full render
+            return false;
+        }
+
+        const existingNode = existingItem.closest('.tree-node');
+        if (!existingNode) {
+            return false;
+        }
+
+        // Create new node element
+        const newNode = this.createNode(newNodeData, newNodeData.depth || 0);
+        
+        // Preserve expand/collapse state
+        const oldToggle = existingItem.querySelector('.tree-node-toggle');
+        const newToggle = newNode.querySelector('.tree-node-toggle');
+        if (oldToggle && newToggle) {
+            if (oldToggle.classList.contains('expanded')) {
+                newToggle.classList.remove('collapsed');
+                newToggle.classList.add('expanded');
+                const newChildren = newNode.querySelector(':scope > .tree-node-children');
+                if (newChildren) {
+                    newChildren.style.display = 'block';
+                }
+            }
+        }
+
+        // Preserve selection state
+        if (existingItem.classList.contains('selected')) {
+            newNode.querySelector('.tree-node-item').classList.add('selected');
+        }
+
+        // Preserve highlight state
+        if (existingItem.classList.contains('highlighted')) {
+            newNode.querySelector('.tree-node-item').classList.add('highlighted');
+        }
+
+        // Replace the old node
+        existingNode.parentNode.replaceChild(newNode, existingNode);
+        
+        return true;
+    },
 };
