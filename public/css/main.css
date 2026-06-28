@@ -63,8 +63,8 @@ body {
 }
 
 .sidebar {
-    width: 320px;
-    min-width: 250px;
+    width: 200px;
+    min-width: 180px;
     background: #252526;
     border-right: 1px solid #3c3c3c;
     display: flex;

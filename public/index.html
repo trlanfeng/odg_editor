@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/tree.css">
     <link rel="stylesheet" href="css/editor.css">
+    <link rel="stylesheet" href="css/visual-editor.css">
 </head>
 <body>
     <div class="toolbar">
@@ -51,6 +52,27 @@
                 <div id="template-list" class="template-list"></div>
             </div>
         </div>
+
+        <div class="visual-editor-panel">
+            <div class="panel-header">
+                <h3>Visual Editor</h3>
+                <div class="visual-editor-controls">
+                    <button id="btn-mode-select" class="mode-btn active" title="Select mode">Select</button>
+                    <button id="btn-mode-move" class="mode-btn" title="Move mode">Move</button>
+                    <span class="separator">|</span>
+                    <button id="btn-visual-refresh" title="Refresh frames">Refresh</button>
+                    <button id="btn-visual-fit" title="Fit to view">Fit</button>
+                </div>
+            </div>
+            <div id="visual-editor-container" class="visual-editor-container">
+                <div class="visual-editor-hint">Upload an ODG file to enable visual editing</div>
+            </div>
+            <div class="visual-editor-info">
+                <span id="visual-cursor-pos">X: 0 Y: 0</span>
+                <span id="visual-mode-info">Mode: Select</span>
+                <span id="visual-selected-info">No selection</span>
+            </div>
+        </div>
     </div>
 
     <div id="modal-overlay" class="modal-overlay" style="display: none;">
@@ -68,6 +90,7 @@
     <script src="js/tree-view.js"></script>
     <script src="js/property-panel.js"></script>
     <script src="js/template-editor.js"></script>
+    <script src="js/visual-editor.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

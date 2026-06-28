@@ -74,6 +74,12 @@ const App = {
             document.getElementById('template-list')
         );
 
+        VisualEditor.init(
+            document.getElementById('visual-editor-container'),
+            (path) => this.onVisualSelect(path),
+            (path, x, y) => this.onPositionChange(path, x, y)
+        );
+
         this.bindEvents();
     },
 
@@ -110,6 +116,7 @@ const App = {
             document.getElementById('file-info').textContent = result.file;
             PropertyPanel.hide();
             await this.loadTree();
+            await VisualEditor.loadFrames();
             showNotification('File loaded successfully', 'success');
         } catch (err) {
             showNotification(`Error: ${err.message}`, 'error');
@@ -203,6 +210,16 @@ const App = {
 
     onNodeSelect(path) {
         TemplateEditor.hide();
+        PropertyPanel.show(path);
+        VisualEditor.highlightFrame(path);
+    },
+
+    onVisualSelect(path) {
+        TreeView.select(path);
+        PropertyPanel.show(path);
+    },
+
+    onPositionChange(path, x, y) {
         PropertyPanel.show(path);
     },
 

@@ -532,6 +532,74 @@ app.get('/api/xml/raw', (req, res) => {
     res.type('application/xml').send(parsedData.raw);
 });
 
+app.get('/api/xml/visual-frames', (req, res) => {
+    if (!parsedData) {
+        return res.status(400).json({ error: 'No file loaded' });
+    }
+
+    try {
+        const frames = [];
+        const pageSize = { width: 0, height: 0 };
+
+        function parseUnitValue(value) {
+            const result = parseUnit(value);
+            return result.value || 0;
+        }
+
+        function findPolygonAndFrames(node, path) {
+            const nodeTag = Object.keys(node).find(k => k !== ':@' && !k.startsWith('@_'));
+            if (!nodeTag) return;
+
+            const currentPath = path || `${nodeTag}[0]`;
+            const attrs = getNodeAttributes(node);
+
+            if (nodeTag === 'draw:polygon') {
+                if (attrs['svg:width']) {
+                    pageSize.width = parseUnitValue(attrs['svg:width']);
+                }
+                if (attrs['svg:height']) {
+                    pageSize.height = parseUnitValue(attrs['svg:height']);
+                }
+            }
+
+            if (nodeTag === 'draw:frame') {
+                const x = parseUnitValue(attrs['svg:x'] || '0cm');
+                const y = parseUnitValue(attrs['svg:y'] || '0cm');
+                const width = parseUnitValue(attrs['svg:width'] || '0cm');
+                const height = parseUnitValue(attrs['svg:height'] || '0cm');
+
+                frames.push({
+                    path: currentPath,
+                    x, y, width, height,
+                });
+            }
+
+            const children = node[nodeTag];
+            if (Array.isArray(children)) {
+                const childCounts = {};
+                children.forEach((child) => {
+                    const childTag = Object.keys(child).find(k => k !== ':@' && !k.startsWith('@_'));
+                    if (childTag) {
+                        const childIndex = childCounts[childTag] || 0;
+                        childCounts[childTag] = childIndex + 1;
+                        const childPath = `${currentPath}/${childTag}[${childIndex}]`;
+                        findPolygonAndFrames(child, childPath);
+                    }
+                });
+            }
+        }
+
+        findPolygonAndFrames(parsedData.root, '');
+
+        console.log('Page size:', pageSize);
+        console.log('Frames count:', frames.length);
+
+        res.json({ frames, pageSize });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
 app.listen(PORT, () => {
     console.log(`ODG Editor running at http://localhost:${PORT}`);
     console.log('Upload an ODG file to start editing');

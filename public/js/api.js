@@ -51,6 +51,11 @@ const API = {
         return res.json();
     },
 
+    async getVisualFrames() {
+        const res = await fetch('/api/xml/visual-frames');
+        return res.json();
+    },
+
     async getTemplates() {
         const res = await fetch('/api/templates');
         return res.json();

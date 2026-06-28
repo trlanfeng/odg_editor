@@ -99,8 +99,13 @@ const TreeView = {
         const prev = this.container.querySelector('.tree-node-item.selected');
         if (prev) prev.classList.remove('selected');
 
+        this.expandToPath(path);
+
         const el = this.container.querySelector(`[data-path="${path}"]`);
-        if (el) el.classList.add('selected');
+        if (el) {
+            el.classList.add('selected');
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
 
         this.selectedPath = path;
         if (this.onSelect) this.onSelect(path);
