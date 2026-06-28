@@ -56,11 +56,12 @@ const TreeView = {
             item.classList.add('highlighted');
         }
 
-        item.addEventListener('click', () => {
-            this.select(node.path);
+        item.addEventListener('click', (e) => {
+            e.stopPropagation();
             if (node.hasChildren) {
                 this.toggle(div, toggle);
             }
+            this.select(node.path);
         });
 
         if (node.hasChildren) {
@@ -84,6 +85,7 @@ const TreeView = {
         if (!childrenEl) return;
 
         const isExpanded = toggleEl.classList.contains('expanded');
+        
         if (isExpanded) {
             toggleEl.classList.remove('expanded');
             toggleEl.classList.add('collapsed');
@@ -95,16 +97,16 @@ const TreeView = {
         }
     },
 
-    select(path) {
+    select(path, scrollToView = false) {
         const prev = this.container.querySelector('.tree-node-item.selected');
         if (prev) prev.classList.remove('selected');
-
-        this.expandToPath(path);
 
         const el = this.container.querySelector(`[data-path="${path}"]`);
         if (el) {
             el.classList.add('selected');
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (scrollToView) {
+                setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+            }
         }
 
         this.selectedPath = path;

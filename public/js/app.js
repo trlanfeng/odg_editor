@@ -215,7 +215,8 @@ const App = {
     },
 
     onVisualSelect(path) {
-        TreeView.select(path);
+        TreeView.expandToPath(path);
+        TreeView.select(path, true);
         PropertyPanel.show(path);
     },
 
