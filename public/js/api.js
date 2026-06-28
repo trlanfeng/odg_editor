@@ -65,6 +65,15 @@ const API = {
         return res.json();
     },
 
+    async deleteNodes(paths) {
+        const res = await fetch('/api/xml/delete-nodes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ paths }),
+        });
+        return res.json();
+    },
+
     async getTemplates() {
         const res = await fetch('/api/templates');
         return res.json();

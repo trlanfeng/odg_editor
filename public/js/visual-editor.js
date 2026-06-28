@@ -22,6 +22,7 @@ const VisualEditor = {
         document.getElementById('btn-mode-select').addEventListener('click', () => this.setMode('select'));
         document.getElementById('btn-mode-move').addEventListener('click', () => this.setMode('move'));
         document.getElementById('btn-duplicate').addEventListener('click', () => this.duplicateSelected());
+        document.getElementById('btn-delete').addEventListener('click', () => this.deleteSelected());
 
         document.addEventListener('keydown', (e) => this.handleKeyDown(e));
     },
@@ -294,6 +295,12 @@ const VisualEditor = {
             return;
         }
 
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+            e.preventDefault();
+            this.deleteSelected();
+            return;
+        }
+
         const step = e.altKey ? 0.01 : 0.1;
         let handled = false;
 
@@ -424,6 +431,39 @@ const VisualEditor = {
                 this.updateSelectedInfo();
                 this.setMode('move');
             }, 100);
+        } catch (err) {
+            showNotification(`Error: ${err.message}`, 'error');
+        }
+    },
+
+    async deleteSelected() {
+        if (this.selectedFrames.size === 0) {
+            showNotification('No frames selected', 'error');
+            return;
+        }
+
+        const paths = Array.from(this.selectedFrames).map(f => f.path);
+
+        try {
+            const data = await API.deleteNodes(paths);
+            if (data.error) {
+                showNotification(data.error, 'error');
+                return;
+            }
+
+            const errors = data.results.filter(r => r.error);
+            if (errors.length > 0) {
+                showNotification(`Failed to delete: ${errors.map(e => e.error).join(', ')}`, 'error');
+            }
+
+            const successes = data.results.filter(r => r.success);
+            if (successes.length > 0) {
+                showNotification(`Deleted ${successes.length} frame(s)`, 'success');
+            }
+
+            this.selectedFrames.clear();
+            await this.loadFrames();
+            await App.loadTree();
         } catch (err) {
             showNotification(`Error: ${err.message}`, 'error');
         }

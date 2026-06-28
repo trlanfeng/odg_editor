@@ -694,6 +694,81 @@ app.post('/api/xml/duplicate-node', (req, res) => {
     }
 });
 
+app.post('/api/xml/delete-nodes', (req, res) => {
+    if (!parsedData) {
+        return res.status(400).json({ error: 'No file loaded' });
+    }
+
+    const { paths } = req.body;
+    if (!paths || !Array.isArray(paths) || paths.length === 0) {
+        return res.status(400).json({ error: 'paths array required' });
+    }
+
+    try {
+        const results = [];
+
+        const sortedPaths = [...paths].sort((a, b) => b.localeCompare(a));
+
+        for (const nodePath of sortedPaths) {
+            const parts = nodePath.split('/').filter(Boolean);
+            if (parts.length < 2) {
+                results.push({ path: nodePath, error: 'Cannot delete root node' });
+                continue;
+            }
+
+            const childPart = parts[parts.length - 1];
+            const childMatch = childPart.match(/^(.+)\[(\d+)\]$/);
+            if (!childMatch) {
+                results.push({ path: nodePath, error: 'Invalid path format' });
+                continue;
+            }
+
+            const childTag = childMatch[1];
+            const childIndex = parseInt(childMatch[2]);
+            const parentPath = parts.slice(0, -1).join('/');
+            const parentNode = getNodeByPath(parsedData.root, parentPath);
+
+            if (!parentNode) {
+                results.push({ path: nodePath, error: 'Parent node not found' });
+                continue;
+            }
+
+            const parentTag = Object.keys(parentNode).find(k => k !== ':@' && !k.startsWith('@_'));
+            const children = parentNode[parentTag];
+
+            if (!Array.isArray(children)) {
+                results.push({ path: nodePath, error: 'Parent has no children array' });
+                continue;
+            }
+
+            let actualIndex = -1;
+            let count = 0;
+            for (let i = 0; i < children.length; i++) {
+                const cTag = Object.keys(children[i]).find(k => k !== ':@' && !k.startsWith('@_'));
+                if (cTag === childTag) {
+                    if (count === childIndex) {
+                        actualIndex = i;
+                        break;
+                    }
+                    count++;
+                }
+            }
+
+            if (actualIndex === -1) {
+                results.push({ path: nodePath, error: 'Node not found at index' });
+                continue;
+            }
+
+            children.splice(actualIndex, 1);
+            results.push({ path: nodePath, success: true });
+        }
+
+        res.json({ results });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
 app.listen(PORT, () => {
     console.log(`ODG Editor running at http://localhost:${PORT}`);
     console.log('Upload an ODG file to start editing');
