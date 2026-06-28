@@ -539,7 +539,7 @@ app.get('/api/xml/visual-frames', (req, res) => {
 
     try {
         const frames = [];
-        const pageSize = { width: 0, height: 0 };
+        const pageSize = { width: 0, height: 0, offsetX: 0, offsetY: 0 };
 
         function parseUnitValue(value) {
             const result = parseUnit(value);
@@ -554,12 +554,15 @@ app.get('/api/xml/visual-frames', (req, res) => {
             const attrs = getNodeAttributes(node);
 
             if (nodeTag === 'draw:polygon') {
-                if (attrs['svg:width']) {
-                    pageSize.width = parseUnitValue(attrs['svg:width']);
-                }
-                if (attrs['svg:height']) {
-                    pageSize.height = parseUnitValue(attrs['svg:height']);
-                }
+                const x = parseUnitValue(attrs['svg:x'] || '0cm');
+                const y = parseUnitValue(attrs['svg:y'] || '0cm');
+                const width = parseUnitValue(attrs['svg:width'] || '0cm');
+                const height = parseUnitValue(attrs['svg:height'] || '0cm');
+                
+                pageSize.offsetX = x;
+                pageSize.offsetY = y;
+                pageSize.width = width + x * 2;
+                pageSize.height = height + y * 2;
             }
 
             if (nodeTag === 'draw:frame') {
@@ -590,9 +593,6 @@ app.get('/api/xml/visual-frames', (req, res) => {
         }
 
         findPolygonAndFrames(parsedData.root, '');
-
-        console.log('Page size:', pageSize);
-        console.log('Frames count:', frames.length);
 
         res.json({ frames, pageSize });
     } catch (err) {

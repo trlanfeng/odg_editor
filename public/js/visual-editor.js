@@ -2,9 +2,10 @@ const VisualEditor = {
     container: null,
     canvas: null,
     frames: [],
-    pageSize: { width: 0, height: 0 },
+    pageSize: { width: 0, height: 0, offsetX: 0, offsetY: 0 },
     scale: 30,
     selectedFrames: new Set(),
+    ignoredPaths: new Set(),
     isDragging: false,
     dragStart: null,
     dragOffsets: null,
@@ -23,6 +24,8 @@ const VisualEditor = {
         document.getElementById('btn-mode-move').addEventListener('click', () => this.setMode('move'));
         document.getElementById('btn-duplicate').addEventListener('click', () => this.duplicateSelected());
         document.getElementById('btn-delete').addEventListener('click', () => this.deleteSelected());
+        document.getElementById('btn-ignore').addEventListener('click', () => this.ignoreSelected());
+        document.getElementById('btn-clear-ignores').addEventListener('click', () => this.clearIgnores());
 
         document.addEventListener('keydown', (e) => this.handleKeyDown(e));
     },
@@ -45,12 +48,49 @@ const VisualEditor = {
         rects.forEach(rect => {
             const path = rect.getAttribute('data-path');
             const isSelected = Array.from(this.selectedFrames).some(f => f.path === path);
+            const isIgnored = this.ignoredPaths.has(path);
             if (this.mode === 'select') {
-                rect.style.cursor = 'pointer';
+                rect.style.cursor = isIgnored ? 'not-allowed' : 'pointer';
             } else {
                 rect.style.cursor = isSelected ? 'grab' : 'default';
             }
         });
+    },
+
+    ignoreSelected() {
+        if (this.selectedFrames.size === 0) {
+            showNotification('No frames selected', 'error');
+            return;
+        }
+
+        this.selectedFrames.forEach(frame => {
+            this.ignoredPaths.add(frame.path);
+        });
+
+        this.selectedFrames.clear();
+        if (this.canvas) {
+            this.canvas.querySelectorAll('.frame-rect.selected').forEach(r => r.classList.remove('selected'));
+        }
+        this.updateSelectedInfo();
+        this.updateIgnoredInfo();
+        this.render();
+        showNotification(`Ignored ${this.ignoredPaths.size} layer(s)`, 'success');
+    },
+
+    clearIgnores() {
+        this.ignoredPaths.clear();
+        this.updateIgnoredInfo();
+        this.render();
+        showNotification('Cleared all ignores', 'success');
+    },
+
+    updateIgnoredInfo() {
+        const info = document.getElementById('visual-ignored-info');
+        if (this.ignoredPaths.size > 0) {
+            info.textContent = `Ignored: ${this.ignoredPaths.size}`;
+        } else {
+            info.textContent = '';
+        }
     },
 
     async loadFrames() {
@@ -62,7 +102,7 @@ const VisualEditor = {
             }
 
             this.frames = data.frames || [];
-            this.pageSize = data.pageSize || { width: 0, height: 0 };
+            this.pageSize = data.pageSize || { width: 0, height: 0, offsetX: 0, offsetY: 0 };
             
             this.render();
         } catch (err) {
@@ -150,12 +190,16 @@ const VisualEditor = {
         rect.setAttribute('height', frame.height);
         
         const isSelected = Array.from(this.selectedFrames).some(f => f.path === frame.path);
-        rect.setAttribute('class', `frame-rect${isSelected ? ' selected' : ''}`);
+        const isIgnored = this.ignoredPaths.has(frame.path);
+        let className = 'frame-rect';
+        if (isSelected) className += ' selected';
+        if (isIgnored) className += ' ignored';
+        rect.setAttribute('class', className);
         rect.setAttribute('data-path', frame.path);
         rect.setAttribute('data-index', idx);
 
         if (this.mode === 'select') {
-            rect.style.cursor = 'pointer';
+            rect.style.cursor = isIgnored ? 'not-allowed' : 'pointer';
         } else {
             rect.style.cursor = isSelected ? 'grab' : 'default';
         }
@@ -166,7 +210,7 @@ const VisualEditor = {
         label.setAttribute('x', frame.x + 0.1);
         label.setAttribute('y', frame.y + 0.3);
         label.setAttribute('class', 'frame-label');
-        label.textContent = `#${idx}`;
+        label.textContent = isIgnored ? `#${idx} (I)` : `#${idx}`;
         svg.appendChild(label);
     },
 
@@ -188,53 +232,68 @@ const VisualEditor = {
         return pt.matrixTransform(this.canvas.getScreenCTM().inverse());
     },
 
+    getFrameAtPoint(svgPoint) {
+        for (let i = this.frames.length - 1; i >= 0; i--) {
+            const frame = this.frames[i];
+            if (svgPoint.x >= frame.x && svgPoint.x <= frame.x + frame.width &&
+                svgPoint.y >= frame.y && svgPoint.y <= frame.y + frame.height) {
+                return frame;
+            }
+        }
+        return null;
+    },
+
+    getSelectableFrameAtPoint(svgPoint) {
+        for (let i = this.frames.length - 1; i >= 0; i--) {
+            const frame = this.frames[i];
+            if (this.ignoredPaths.has(frame.path)) continue;
+            
+            if (svgPoint.x >= frame.x && svgPoint.x <= frame.x + frame.width &&
+                svgPoint.y >= frame.y && svgPoint.y <= frame.y + frame.height) {
+                return frame;
+            }
+        }
+        return null;
+    },
+
     handleMouseDown(e) {
-        const target = e.target;
+        const svgPoint = this.getSVGPoint(e);
 
         if (this.mode === 'select') {
-            if (target.classList.contains('frame-rect')) {
-                const path = target.getAttribute('data-path');
-                const frame = this.frames.find(f => f.path === path);
-                if (frame) {
-                    if (e.ctrlKey || e.metaKey) {
-                        if (this.selectedFrames.has(frame)) {
-                            this.selectedFrames.delete(frame);
-                            target.classList.remove('selected');
-                        } else {
-                            this.selectedFrames.add(frame);
-                            target.classList.add('selected');
-                        }
+            const frame = this.getSelectableFrameAtPoint(svgPoint);
+            if (frame) {
+                if (e.ctrlKey || e.metaKey) {
+                    if (this.selectedFrames.has(frame)) {
+                        this.selectedFrames.delete(frame);
                     } else {
-                        this.selectedFrames.clear();
-                        this.canvas.querySelectorAll('.frame-rect.selected').forEach(r => r.classList.remove('selected'));
                         this.selectedFrames.add(frame);
-                        target.classList.add('selected');
                     }
-                    this.updateSelectedInfo();
-                    if (this.onSelect && this.selectedFrames.size === 1) {
-                        this.onSelect(frame.path);
-                    }
+                } else {
+                    this.selectedFrames.clear();
+                    this.selectedFrames.add(frame);
+                }
+                this.render();
+                this.updateSelectedInfo();
+                if (this.onSelect && this.selectedFrames.size === 1) {
+                    this.onSelect(frame.path);
                 }
             } else {
                 this.selectedFrames.clear();
-                this.canvas.querySelectorAll('.frame-rect.selected').forEach(r => r.classList.remove('selected'));
+                this.render();
                 this.updateSelectedInfo();
             }
         } else if (this.mode === 'move') {
+            const target = e.target;
             if (target.classList.contains('frame-rect')) {
                 const path = target.getAttribute('data-path');
                 const frame = this.frames.find(f => f.path === path);
 
                 if (frame && this.selectedFrames.has(frame)) {
                     this.isDragging = true;
-                    this.dragStart = this.getSVGPoint(e);
+                    this.dragStart = svgPoint;
                     this.dragOffsets = new Map();
                     this.selectedFrames.forEach(f => {
                         this.dragOffsets.set(f.path, { x: f.x, y: f.y });
-                    });
-                    this.canvas.querySelectorAll('.frame-rect.selected').forEach(r => {
-                        r.classList.add('dragging');
-                        r.style.cursor = 'grabbing';
                     });
                     this.container.classList.add('dragging');
                 }
@@ -262,21 +321,15 @@ const VisualEditor = {
 
                     frame.x = newX;
                     frame.y = newY;
-
-                    this.updateFramePosition(frame);
                 }
             });
+            this.render();
         }
     },
 
     handleMouseUp(e) {
         if (this.isDragging && this.selectedFrames.size > 0) {
             this.isDragging = false;
-
-            this.canvas.querySelectorAll('.frame-rect.selected').forEach(r => {
-                r.classList.remove('dragging');
-                r.style.cursor = 'grab';
-            });
             this.container.classList.remove('dragging');
 
             this.selectedFrames.forEach(frame => {
@@ -287,6 +340,21 @@ const VisualEditor = {
 
     handleKeyDown(e) {
         if (!this.canvas || !this.canvas.contains(document.activeElement)) return;
+
+        if (e.key === 'i' || e.key === 'I') {
+            e.preventDefault();
+            this.ignoreSelected();
+            return;
+        }
+
+        if (e.key === 'c' || e.key === 'C') {
+            if (!e.ctrlKey && !e.metaKey) {
+                e.preventDefault();
+                this.clearIgnores();
+                return;
+            }
+        }
+
         if (this.selectedFrames.size === 0) return;
 
         if ((e.ctrlKey || e.metaKey) && e.key === 'd') {
@@ -331,22 +399,12 @@ const VisualEditor = {
                 this.updateFramePosition(frame);
                 this.saveFramePosition(frame);
             });
+            this.render();
         }
     },
 
     updateFramePosition(frame) {
-        const rect = this.canvas.querySelector(`.frame-rect[data-path="${frame.path}"]`);
-        if (!rect) return;
-
-        rect.setAttribute('x', frame.x);
-        rect.setAttribute('y', frame.y);
-
         const idx = this.frames.indexOf(frame);
-        const labels = this.canvas.querySelectorAll('.frame-label');
-        if (labels[idx]) {
-            labels[idx].setAttribute('x', frame.x + 0.1);
-            labels[idx].setAttribute('y', frame.y + 0.3);
-        }
     },
 
     updateSelectedInfo() {
@@ -364,22 +422,14 @@ const VisualEditor = {
 
     selectFrame(frame) {
         this.selectedFrames.clear();
-        if (this.canvas) {
-            this.canvas.querySelectorAll('.frame-rect.selected').forEach(r => r.classList.remove('selected'));
-        }
-
         if (frame) {
             this.selectedFrames.add(frame);
-            if (this.canvas) {
-                const rect = this.canvas.querySelector(`.frame-rect[data-path="${frame.path}"]`);
-                if (rect) rect.classList.add('selected');
-            }
             if (this.onSelect) {
                 this.onSelect(frame.path);
             }
         }
         this.updateSelectedInfo();
-        this.updateCursorStyles();
+        this.render();
     },
 
     async duplicateSelected() {
@@ -421,14 +471,8 @@ const VisualEditor = {
                     }
                 });
 
-                if (this.canvas) {
-                    this.selectedFrames.forEach(frame => {
-                        const rect = this.canvas.querySelector(`.frame-rect[data-path="${frame.path}"]`);
-                        if (rect) rect.classList.add('selected');
-                    });
-                }
-
                 this.updateSelectedInfo();
+                this.render();
                 this.setMode('move');
             }, 100);
         } catch (err) {

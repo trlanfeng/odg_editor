@@ -105,6 +105,13 @@
     fill: rgba(78, 201, 176, 0.3);
 }
 
+.frame-rect.ignored {
+    stroke: #666;
+    stroke-width: 0.02;
+    fill: rgba(100, 100, 100, 0.1);
+    stroke-dasharray: 0.1 0.05;
+}
+
 .frame-label {
     font-size: 0.25px;
     fill: #999;
